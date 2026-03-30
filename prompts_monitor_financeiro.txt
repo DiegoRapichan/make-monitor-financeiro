@@ -1,0 +1,399 @@
+================================================================
+PROMPTS E TEMPLATES — MONITOR FINANCEIRO INTELIGENTE
+Projeto Make + Gemini | Diego Ferreira
+================================================================
+
+
+================================================================
+FLUXO 1 — RELATÓRIO MENSAL
+================================================================
+
+----------------------------------------------------------------
+CONFIGURAÇÃO DO MÓDULO ① — SCHEDULER (Fluxo 1)
+----------------------------------------------------------------
+
+App:          Scheduler (nativo do Make)
+Run scenario: Every month
+Day:          1
+Time:         08:00
+Timezone:     America/Sao_Paulo
+
+
+----------------------------------------------------------------
+CONFIGURAÇÃO DO MÓDULO ② — SHEETS: GET ALL ROWS (Fluxo 1)
+----------------------------------------------------------------
+
+App:          Google Sheets → Get all rows
+Spreadsheet:  [sua planilha]
+Sheet:        Lançamentos
+Filter:       (deixar vazio — o Gemini filtra pelo mês via prompt)
+
+
+----------------------------------------------------------------
+CONFIGURAÇÃO DO MÓDULO ③ — TOOLS: AGGREGATOR (Fluxo 1)
+----------------------------------------------------------------
+
+App:              Tools → Numeric aggregator
+Source module:    módulo ②
+Aggregate:        SUM
+Value:            {{2.valor}}
+
+(Crie dois aggregators separados:
+  Aggregator A — filtre apenas tipo = "entrada"  → variável soma_entradas
+  Aggregator B — filtre apenas tipo = "saida"    → variável soma_saidas)
+
+Alternativa mais simples: use Tools → Set variable e monte
+as fórmulas manualmente com os dados do Array do módulo ②.
+
+
+----------------------------------------------------------------
+MÓDULO ④ — GEMINI: PROMPT COMPLETO (Fluxo 1 — Relatório)
+(Cole no campo "Prompt" do módulo Gemini)
+----------------------------------------------------------------
+
+Você é um analista financeiro especialista em gestão de pequenas e
+médias empresas. Analise os dados financeiros do mês abaixo e gere
+um relatório executivo completo.
+
+## DADOS DO MÊS
+Total de entradas: R$ {{soma_entradas}}
+Total de saídas:   R$ {{soma_saidas}}
+Saldo do mês:      R$ {{saldo}}
+
+## LANÇAMENTOS DETALHADOS
+{{2.lancamentos_json}}
+
+(Nota: {{2.lancamentos_json}} é a saída do módulo ② convertida
+para texto. No Make, use o bundle do módulo ② iterado e formate
+como: {{2.data}} | {{2.descricao}} | {{2.categoria}} | {{2.tipo}} | R${{2.valor}})
+
+## INSTRUÇÕES
+Analise os lançamentos e identifique:
+1. Comparação entre entradas e saídas com avaliação do resultado
+2. Categoria que representou maior despesa
+3. Qualquer valor que destoa do padrão (anomalia)
+4. Tendências ou riscos financeiros observáveis
+5. Até 3 recomendações práticas para o próximo mês
+
+## RETORNO OBRIGATÓRIO
+Responda SOMENTE com JSON válido, sem markdown, sem backticks:
+
+{
+  "mes_referencia": "março/2025",
+  "resultado": "positivo",
+  "resumo_executivo": "Parágrafo de 3 a 5 linhas com visão geral do mês",
+  "maior_despesa_categoria": "Fornecedores",
+  "maior_despesa_valor": 11300.00,
+  "anomalias": "Descrição de qualquer valor ou padrão fora do normal, ou 'Nenhuma anomalia identificada'",
+  "recomendacoes": [
+    "Recomendação 1",
+    "Recomendação 2",
+    "Recomendação 3"
+  ],
+  "nivel_atencao": "normal"
+}
+
+Valores possíveis para nivel_atencao: "normal" | "atencao" | "critico"
+- normal:  saldo positivo, sem anomalias relevantes
+- atencao: saldo positivo mas com anomalias ou despesa alta
+- critico: saldo negativo ou risco financeiro identificado
+
+
+----------------------------------------------------------------
+MÓDULO ⑤ — TOOLS: SET VARIABLE — limpeza do JSON (Fluxo 1)
+(mesmo padrão do projeto 1)
+----------------------------------------------------------------
+
+Variable name:  json_limpo_relatorio
+Variable value: {{replace(replace(4.text, "```json", ""), "```", "")}}
+
+
+----------------------------------------------------------------
+MÓDULO ⑥ — GMAIL: TEMPLATE DO RELATÓRIO MENSAL
+(Cole no campo "Body" do Gmail Send — use HTML para formatação)
+----------------------------------------------------------------
+
+Assunto: Relatório Financeiro — {{5.mes_referencia}} | {{5.nivel_atencao}}
+
+---
+
+Bom dia,
+
+Segue o relatório financeiro automático referente a {{5.mes_referencia}}.
+
+════════════════════════════════
+RESUMO EXECUTIVO
+════════════════════════════════
+
+{{5.resumo_executivo}}
+
+════════════════════════════════
+NÚMEROS DO MÊS
+════════════════════════════════
+
+  Total de entradas:   R$ {{soma_entradas}}
+  Total de saídas:     R$ {{soma_saidas}}
+  Saldo do mês:        R$ {{saldo}}
+  Maior categoria:     {{5.maior_despesa_categoria}} (R$ {{5.maior_despesa_valor}})
+
+════════════════════════════════
+ANOMALIAS IDENTIFICADAS
+════════════════════════════════
+
+{{5.anomalias}}
+
+════════════════════════════════
+RECOMENDAÇÕES PARA O PRÓXIMO MÊS
+════════════════════════════════
+
+1. {{5.recomendacoes[].1}}
+2. {{5.recomendacoes[].2}}
+3. {{5.recomendacoes[].3}}
+
+════════════════════════════════
+
+Este relatório foi gerado automaticamente pelo sistema de
+monitoramento financeiro em {{now}}.
+
+Atenciosamente,
+Sistema de Gestão Financeira
+
+
+----------------------------------------------------------------
+MÓDULO ⑦ — SHEETS: ADD ROW — Histórico Relatórios (Fluxo 1)
+----------------------------------------------------------------
+
+Aba:                  Histórico Relatórios
+data_geracao:         {{now}}
+mes_referencia:       {{5.mes_referencia}}
+total_entradas:       {{soma_entradas}}
+total_saidas:         {{soma_saidas}}
+saldo:                {{saldo}}
+anomalias:            {{5.anomalias}}
+resumo_ia:            {{5.resumo_executivo}}
+enviado_para:         [e-mail do gestor]
+
+
+================================================================
+FLUXO 2 — MONITOR DE VENCIMENTOS
+================================================================
+
+----------------------------------------------------------------
+CONFIGURAÇÃO DO MÓDULO ① — SCHEDULER (Fluxo 2)
+----------------------------------------------------------------
+
+App:          Scheduler (nativo do Make)
+Run scenario: Every day
+Time:         08:00
+Timezone:     America/Sao_Paulo
+
+
+----------------------------------------------------------------
+CONFIGURAÇÃO DO MÓDULO ② — SHEETS: SEARCH ROWS (Fluxo 2)
+----------------------------------------------------------------
+
+App:          Google Sheets → Search rows
+Spreadsheet:  [sua planilha]
+Sheet:        Contas
+Column:       H  (coluna "status")
+Filter:       pendente
+
+(Isso garante que contas pagas ou canceladas não entram no fluxo)
+
+
+----------------------------------------------------------------
+CONFIGURAÇÃO DO MÓDULO ③ — FILTER: VENCIMENTO (Fluxo 2)
+----------------------------------------------------------------
+
+(Coloque o filter entre o módulo ② e o ④)
+
+Condição A:   {{formatDate(2.data_vencimento, "X")}}
+              Less than or equal to
+              {{formatDate(addDays(now; 7), "X")}}
+
+Condição B:   {{2.status}}
+              Equal to
+              pendente
+
+Operador:     AND
+
+(Isso deixa passar apenas contas que vencem nos próximos 7 dias
+ou já estão vencidas, e que ainda estão pendentes)
+
+
+----------------------------------------------------------------
+CONFIGURAÇÃO DO MÓDULO ④ — ROUTER: ESCALADA (Fluxo 2)
+----------------------------------------------------------------
+
+Crie 3 rotas com os filters abaixo:
+
+ROTA 1 — Vencido (mais urgente — processe primeiro):
+  Campo:    {{formatDate(2.data_vencimento, "X")}}
+  Operador: Less than
+  Valor:    {{formatDate(now, "X")}}
+
+ROTA 2 — Vence em até 3 dias:
+  Campo A:  {{formatDate(2.data_vencimento, "X")}}  >=  {{formatDate(now, "X")}}
+  Campo B:  {{formatDate(2.data_vencimento, "X")}}  <=  {{formatDate(addDays(now; 3), "X")}}
+  Operador: AND
+
+ROTA 3 — Vence em até 7 dias:
+  Campo A:  {{formatDate(2.data_vencimento, "X")}}  >=  {{formatDate(addDays(now; 4), "X")}}
+  Campo B:  {{formatDate(2.data_vencimento, "X")}}  <=  {{formatDate(addDays(now; 7), "X")}}
+  Operador: AND
+
+Nota: use o operador "X" (Unix timestamp) para comparar datas
+no Make. É o método mais confiável para comparação de datas.
+
+
+----------------------------------------------------------------
+MÓDULO ⑤ — GEMINI: PROMPT COMPLETO (Fluxo 2 — Alertas)
+(Cole no campo "Prompt" — use em cada rota com o nivel correto)
+----------------------------------------------------------------
+
+Você é um assistente de gestão financeira. Gere o texto de um
+alerta de vencimento com o tom adequado ao nível de urgência.
+
+## DADOS DA CONTA
+Descrição:        {{2.descricao}}
+Tipo:             {{2.tipo}}
+Valor:            R$ {{2.valor}}
+Vencimento:       {{formatDate(2.data_vencimento, "DD/MM/YYYY")}}
+Responsável:      {{2.responsavel}}
+Nível de urgência: [SUBSTITUIR: "aviso" | "urgente" | "vencido"]
+
+## INSTRUÇÕES POR NÍVEL
+- aviso (7 dias):   tom informativo e tranquilo, lembrete amigável
+- urgente (3 dias): tom direto e objetivo, destaca a proximidade
+- vencido:          tom formal e sério, solicita ação imediata
+
+## RETORNO OBRIGATÓRIO
+Responda SOMENTE com JSON válido, sem markdown, sem backticks:
+
+{
+  "assunto": "Assunto do e-mail adequado ao nível de urgência",
+  "saudacao": "Olá [nome do responsável],",
+  "corpo": "Corpo do e-mail em 3 a 5 linhas, tom adequado ao nível",
+  "chamada_acao": "Frase final solicitando a ação necessária",
+  "nivel": "aviso"
+}
+
+ATENÇÃO: substitua [SUBSTITUIR] acima pelo nível correto:
+- Rota vencido → "vencido"
+- Rota 3 dias  → "urgente"
+- Rota 7 dias  → "aviso"
+(Crie um módulo Gemini separado por rota, ou use uma variável
+de nível definida no Router antes do Gemini)
+
+
+----------------------------------------------------------------
+MÓDULO ⑤B — TOOLS: SET VARIABLE — limpeza JSON (Fluxo 2)
+----------------------------------------------------------------
+
+Variable name:  json_limpo_alerta
+Variable value: {{replace(replace(5.text, "```json", ""), "```", "")}}
+
+
+----------------------------------------------------------------
+MÓDULO ⑥ — GMAIL: SEND ALERT (Fluxo 2)
+Configuração por rota:
+----------------------------------------------------------------
+
+ROTA VENCIDO:
+  To:       {{2.email_responsavel}}
+  CC:       {{2.email_gestor}}
+  Subject:  {{6.assunto}}
+  Body:     (template abaixo — vencido)
+
+ROTA 3 DIAS:
+  To:       {{2.email_responsavel}}
+  CC:       {{2.email_gestor}}
+  Subject:  {{6.assunto}}
+  Body:     (template abaixo — urgente)
+
+ROTA 7 DIAS:
+  To:       {{2.email_responsavel}}
+  Subject:  {{6.assunto}}
+  Body:     (template abaixo — aviso)
+  (sem CC — gestor só entra a partir de 3 dias)
+
+
+--- TEMPLATE CORPO DO E-MAIL (igual para todas as rotas) ---
+
+{{6.saudacao}}
+
+{{6.corpo}}
+
+{{6.chamada_acao}}
+
+---
+Conta:       {{2.descricao}}
+Tipo:        {{2.tipo}}
+Valor:       R$ {{2.valor}}
+Vencimento:  {{formatDate(2.data_vencimento, "DD/MM/YYYY")}}
+---
+
+Este alerta foi gerado automaticamente em {{formatDate(now, "DD/MM/YYYY [às] HH:mm")}}.
+Caso a conta já tenha sido quitada, por favor atualize o status
+na planilha de controle para "pago".
+
+Atenciosamente,
+Sistema de Monitoramento Financeiro
+
+
+----------------------------------------------------------------
+MÓDULO ⑦ — SHEETS: ADD ROW — Histórico Alertas (Fluxo 2)
+----------------------------------------------------------------
+
+Aba:              Histórico Alertas
+data_alerta:      {{now}}
+conta:            {{2.descricao}}
+tipo:             {{2.tipo}}
+valor:            {{2.valor}}
+data_vencimento:  {{2.data_vencimento}}
+nivel:            vencido / urgente / aviso  (fixo por rota)
+destinatario:     {{2.email_responsavel}}
+status_envio:     enviado
+
+
+----------------------------------------------------------------
+MÓDULO ⑧ — SHEETS: UPDATE ROW — marca como alertado (Fluxo 2)
+----------------------------------------------------------------
+
+App:          Google Sheets → Update a row
+Spreadsheet:  [sua planilha]
+Sheet:        Contas
+Row number:   {{2.__ROW_NUMBER__}}   ← número da linha retornado pelo Search
+
+Campos a atualizar:
+  nivel_alerta:  vencido / urgente / aviso  (fixo por rota)
+  data_alerta:   {{formatDate(now, "DD/MM/YYYY")}}
+
+IMPORTANTE: o campo {{2.__ROW_NUMBER__}} é preenchido
+automaticamente pelo Make quando você usa o módulo Search rows.
+É ele que garante que o Update edita a linha certa na planilha.
+
+
+================================================================
+DIFERENÇAS TÉCNICAS PARA APRESENTAÇÃO (portfólio)
+================================================================
+
+Projeto 1 — Triagem de Candidatos:
+  Gatilho:  E-mail recebido (evento externo)
+  Entrada:  Texto livre (currículo)
+  IA faz:   Classificação + score
+  Saída:    E-mail de resposta ao candidato
+  Loop:     Sem atualização de registro
+
+Projeto 2 — Monitor Financeiro:
+  Gatilho:  Agendamento (tempo — sem depender de ninguém)
+  Entrada:  Dados estruturados (planilha)
+  IA faz:   Interpretação + geração de texto contextual
+  Saída:    Relatório executivo + alertas escalonados
+  Loop:     Atualiza o registro na planilha (fecha o ciclo)
+  Extra:    Escalada por nível (7d → 3d → vencido)
+            Cópia ao gestor conforme urgência aumenta
+
+================================================================
+FIM DO ARQUIVO
+================================================================
